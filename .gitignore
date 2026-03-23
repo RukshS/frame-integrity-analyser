@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environments
+.env
+.env.*
+venv/
+.venv/
+env/
+ENV/
+
+# ML model cache (HuggingFace / torch.hub — can be hundreds of MB)
+.cache/
+hub/
+*.pt
+*.pth
+*.bin
+*.safetensors
+# Keep safetensors tracked only if they are your own checkpoints — usually not
+!requirements.txt
+
+# Generated analysis artifacts (PNGs + JSON produced by analyze.py / web app)
+img/*/analysis/*.png
+img/*/analysis/report.json
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# VSCode
+.vscode/
+
+# Pytest / coverage
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Logs
+*.log

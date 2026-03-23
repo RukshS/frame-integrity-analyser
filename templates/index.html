@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Frame Fidelity Analyser</title>
+<style>
+  :root {
+    --bg:       #080b14;
+    --surface:  #0d1120;
+    --card:     rgba(255,255,255,0.03);
+    --border:   rgba(255,255,255,0.07);
+    --border-h: rgba(255,255,255,0.14);
+    --txt:      #e2e8f0;
+    --txt2:     #94a3b8;
+    --txt3:     #64748b;
+    --accent:   #818cf8;
+    --cyan:     #22d3ee;
+    --pass:     #4ade80;
+    --fail:     #f87171;
+    --amber:    #fbbf24;
+    --radius:   12px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--txt);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ── Layout ── */
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* ── Header ── */
+  header {
+    padding: 40px 0 32px;
+    border-bottom: 1px solid var(--border);
+    text-align: center;
+  }
+  .logo {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 600; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--accent);
+    margin-bottom: 16px;
+  }
+  .logo svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.5; }
+  h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); font-weight: 700; letter-spacing: -0.02em; }
+  header p {
+    margin-top: 8px; color: var(--txt2); font-size: 1rem; max-width: 560px;
+    margin-left: auto; margin-right: auto;
+  }
+
+  /* ── Section titles ── */
+  .section-title {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--txt3); margin-bottom: 20px;
+  }
+
+  /* ── Upload zone ── */
+  #upload-section { padding: 48px 0 40px; }
+
+  .upload-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 28px;
+  }
+  @media (max-width: 640px) { .upload-grid { grid-template-columns: 1fr; } }
+
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 40px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+    background: var(--card);
+    min-height: 200px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent); background: rgba(129,140,248,0.06);
+  }
+  .drop-zone.has-image { border-color: var(--pass); padding: 0; overflow: hidden; }
+  .drop-zone.has-image:hover { border-color: var(--pass); background: none; }
+  .drop-zone img.preview {
+    width: 100%; height: 220px; object-fit: cover; display: block;
+    border-radius: 10px;
+  }
+  .drop-zone .dz-label {
+    font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--accent); margin-bottom: 8px;
+  }
+  .drop-zone .dz-hint { font-size: 0.85rem; color: var(--txt3); }
+  .drop-zone .dz-icon { font-size: 2rem; margin-bottom: 10px; opacity: 0.5; }
+  .drop-zone input[type=file] { display: none; }
+  .drop-zone .dz-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: linear-gradient(transparent, rgba(8,11,20,0.85));
+    padding: 10px 14px 12px;
+    font-size: 0.75rem; color: var(--txt2); text-align: left;
+    border-radius: 0 0 10px 10px;
+  }
+
+  .btn-analyze {
+    display: block; width: 100%; max-width: 380px;
+    margin: 0 auto;
+    padding: 14px 32px;
+    background: linear-gradient(135deg, #6366f1, #818cf8);
+    color: #fff; border: none; border-radius: 50px;
+    font-size: 1rem; font-weight: 700; letter-spacing: 0.04em;
+    cursor: pointer; transition: opacity 0.2s, transform 0.15s;
+  }
+  .btn-analyze:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-analyze:active { transform: translateY(0); }
+  .btn-analyze:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .btn-new {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 22px;
+    background: transparent;
+    color: var(--txt2); border: 1px solid var(--border-h);
+    border-radius: 50px;
+    font-size: 0.88rem; font-weight: 600;
+    cursor: pointer; transition: color 0.2s, border-color 0.2s;
+    margin-bottom: 32px;
+  }
+  .btn-new:hover { color: var(--txt); border-color: var(--accent); }
+
+  /* ── Spinner ── */
+  #loading {
+    display: none; text-align: center; padding: 60px 0;
+  }
+  .spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 20px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { color: var(--txt2); font-size: 0.9rem; }
+  #loading small { color: var(--txt3); font-size: 0.8rem; display: block; margin-top: 4px; }
+
+  /* ── Error banner ── */
+  #error-banner {
+    display: none;
+    background: rgba(248,113,113,0.1);
+    border: 1px solid rgba(248,113,113,0.3);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    color: var(--fail);
+    margin: 16px 0;
+    font-size: 0.9rem;
+  }
+
+  /* ── Results ── */
+  #results { display: none; padding-bottom: 80px; }
+
+  /* ── Verdict banner ── */
+  .verdict-banner {
+    border-radius: var(--radius);
+    padding: 24px 28px;
+    margin-bottom: 32px;
+    display: flex; align-items: center; gap: 20px;
+    border: 1px solid;
+  }
+  .verdict-banner.excellent { background: rgba(74,222,128,0.08); border-color: rgba(74,222,128,0.25); }
+  .verdict-banner.good      { background: rgba(74,222,128,0.05); border-color: rgba(74,222,128,0.18); }
+  .verdict-banner.moderate  { background: rgba(251,191,36,0.07); border-color: rgba(251,191,36,0.25); }
+  .verdict-banner.poor      { background: rgba(248,113,113,0.08); border-color: rgba(248,113,113,0.25); }
+  .verdict-icon { font-size: 2.4rem; flex-shrink: 0; }
+  .verdict-label {
+    font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1;
+  }
+  .verdict-label.excellent { color: var(--pass); }
+  .verdict-label.good      { color: #86efac; }
+  .verdict-label.moderate  { color: var(--amber); }
+  .verdict-label.poor      { color: var(--fail); }
+  .verdict-sub { color: var(--txt2); font-size: 0.9rem; margin-top: 4px; }
+
+  /* ── Image comparison ── */
+  .compare-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    margin-bottom: 32px;
+  }
+  .compare-card {
+    border-radius: var(--radius); overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .compare-card img { width: 100%; height: 260px; object-fit: cover; display: block; }
+  .compare-label {
+    padding: 10px 14px;
+    font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--txt2);
+    background: var(--surface);
+  }
+
+  /* ── Summary table ── */
+  .summary-table {
+    width: 100%; border-collapse: collapse;
+    margin-bottom: 40px;
+    border-radius: var(--radius); overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .summary-table th {
+    background: var(--surface);
+    padding: 11px 16px;
+    font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--txt3);
+    text-align: left; border-bottom: 1px solid var(--border);
+  }
+  .summary-table td {
+    padding: 11px 16px;
+    font-size: 0.87rem; border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  .summary-table tr:last-child td { border-bottom: none; }
+  .summary-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .metric-name-cell { font-weight: 600; color: var(--txt); }
+  .metric-values-cell { color: var(--txt2); font-size: 0.82rem; font-family: ui-monospace, monospace; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 20px;
+    font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .badge.pass { background: rgba(74,222,128,0.12); color: var(--pass); }
+  .badge.fail { background: rgba(248,113,113,0.12); color: var(--fail); }
+  .badge::before { content: "●"; font-size: 0.5rem; }
+
+  /* ── Metric cards ── */
+  .metric-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 20px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .metric-card:hover { border-color: var(--border-h); }
+  .metric-card.flagged { border-color: rgba(248,113,113,0.2); }
+
+  .metric-header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer; user-select: none;
+  }
+  .metric-icon { font-size: 1.4rem; flex-shrink: 0; }
+  .metric-title-group { flex: 1; }
+  .metric-num { font-size: 0.7rem; color: var(--txt3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; }
+  .metric-title { font-size: 1.05rem; font-weight: 700; margin-top: 1px; }
+  .metric-toggle { color: var(--txt3); font-size: 1.2rem; transition: transform 0.2s; flex-shrink: 0; }
+  .metric-card.open .metric-toggle { transform: rotate(180deg); }
+
+  .metric-body { display: none; }
+  .metric-card.open .metric-body { display: block; }
+
+  /* Values row */
+  .metric-values {
+    display: flex; flex-wrap: wrap; gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .metric-value-cell {
+    flex: 1; min-width: 140px;
+    padding: 14px 18px;
+    background: var(--bg);
+  }
+  .mvc-label {
+    font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--txt3); margin-bottom: 4px;
+  }
+  .mvc-value {
+    font-size: 1.25rem; font-weight: 700; font-family: ui-monospace, monospace;
+    color: var(--txt);
+    transition: color 0.2s;
+  }
+  .mvc-value.ok   { color: var(--pass); }
+  .mvc-value.warn { color: var(--fail); }
+  .mvc-threshold {
+    font-size: 0.72rem; color: var(--txt3); margin-top: 2px;
+  }
+
+  /* Artifacts */
+  .artifacts-row {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 12px;
+  }
+  .artifact-frame {
+    flex: 1; min-width: 200px;
+  }
+  .artifact-label {
+    font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--txt3); margin-bottom: 6px;
+  }
+  .artifact-frame img {
+    width: 100%; border-radius: 8px;
+    border: 1px solid var(--border); display: block;
+  }
+
+  /* Edge diff legend */
+  .diff-legend {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    margin-top: 10px;
+    padding: 10px 14px;
+    background: rgba(255,255,255,0.02);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .diff-swatch {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.78rem; color: var(--txt2);
+  }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+
+  /* Explanations */
+  .explanations { padding: 0 22px 22px; }
+
+  .explain-block { margin-top: 20px; }
+  .explain-title {
+    font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--accent); margin-bottom: 8px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .explain-title::before {
+    content: ""; width: 3px; height: 12px;
+    background: var(--accent); border-radius: 2px;
+  }
+  .explain-text {
+    font-size: 0.88rem; color: var(--txt2); line-height: 1.75;
+  }
+  .explain-text strong { color: var(--txt); }
+  .explain-text em { color: var(--cyan); font-style: normal; font-weight: 600; }
+  .explain-text code {
+    font-family: ui-monospace, monospace;
+    font-size: 0.82em;
+    background: rgba(255,255,255,0.06);
+    padding: 1px 6px; border-radius: 4px; color: var(--txt);
+  }
+
+  .interpret-box {
+    margin-top: 14px;
+    padding: 14px 16px;
+    background: rgba(129,140,248,0.06);
+    border: 1px solid rgba(129,140,248,0.15);
+    border-radius: 8px;
+    font-size: 0.87rem;
+    color: var(--txt2);
+    line-height: 1.75;
+  }
+  .interpret-box strong { color: var(--accent); }
+  .interpret-box.flagged {
+    background: rgba(248,113,113,0.05);
+    border-color: rgba(248,113,113,0.15);
+  }
+  .interpret-box.flagged strong { color: var(--fail); }
+
+  /* ── Footer ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 24px 0;
+    text-align: center;
+    color: var(--txt3); font-size: 0.8rem;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border-h); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7"/><polyline points="2 17 12 22 22 17"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+      Frame Fidelity Analyser
+    </div>
+    <h1>AI Filter Fidelity Report</h1>
+    <p>Upload a game render and its AI-filtered counterpart to run a full 7-metric perceptual fidelity analysis.</p>
+  </div>
+</header>
+
+<main>
+<div class="container">
+
+  <!-- ── Upload ── -->
+  <section id="upload-section">
+    <p class="section-title">Step 1 — Upload Images</p>
+    <div class="upload-grid">
+
+      <!-- Original -->
+      <div class="drop-zone" id="drop-orig" onclick="document.getElementById('input-orig').click()">
+        <input type="file" id="input-orig" accept="image/*" />
+        <div class="dz-icon">🎮</div>
+        <div class="dz-label">Original Render</div>
+        <div class="dz-hint">The unmodified game frame<br>PNG · JPG · WebP · BMP</div>
+      </div>
+
+      <!-- Filtered -->
+      <div class="drop-zone" id="drop-filt" onclick="document.getElementById('input-filt').click()">
+        <input type="file" id="input-filt" accept="image/*" />
+        <div class="dz-icon">✨</div>
+        <div class="dz-label">AI-Filtered Frame</div>
+        <div class="dz-hint">The AI-processed version<br>PNG · JPG · WebP · BMP</div>
+      </div>
+
+    </div>
+
+    <div id="error-banner"></div>
+
+    <button class="btn-analyze" id="analyze-btn" disabled onclick="runAnalysis()">
+      Analyse Frames
+    </button>
+  </section>
+
+  <!-- ── Loading ── -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p>Running analysis&hellip;</p>
+    <small>Depth estimation may take up to 30 seconds on the first run while models load.</small>
+  </div>
+
+  <!-- ── Results ── -->
+  <section id="results">
+
+    <button class="btn-new" onclick="resetUI()">
+      &#8592; Analyse a New Pair
+    </button>
+
+    <p class="section-title">Analysis Report</p>
+
+    <!-- Verdict -->
+    <div id="verdict-banner" class="verdict-banner"></div>
+
+    <!-- Image comparison -->
+    <div class="compare-grid" id="compare-grid"></div>
+
+    <!-- Summary table -->
+    <table class="summary-table" id="summary-table">
+      <thead>
+        <tr>
+          <th>Metric</th><th>Key Values</th><th>Threshold</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="summary-body"></tbody>
+    </table>
+
+    <!-- Metric cards -->
+    <p class="section-title">Detailed Breakdown</p>
+    <div id="metric-cards"></div>
+
+  </section>
+</div>
+</main>
+
+<footer>
+  <div class="container">
+    Frame Fidelity Analyser &mdash; Depth Anything V2 · Farnebäck Flow · Sobel Gradients · SSIM · PSNR
+  </div>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// Config — override API_BASE_URL when frontend is hosted separately from backend
+// e.g. set window.API_BASE_URL = 'https://my-backend.railway.app' in a <script>
+// before this file loads, or leave blank to use the same origin.
+// ═══════════════════════════════════════════════════════════════════════════
+const API_BASE_URL = (window.API_BASE_URL || '').replace(/\/$/, '');
+
+// ═══════════════════════════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════════════════════════
+let origFile = null, filtFile = null;
+let origDataUrl = null, filtDataUrl = null;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Upload handling
+// ═══════════════════════════════════════════════════════════════════════════
+function setupDrop(dropId, inputId, slot) {
+  const zone  = document.getElementById(dropId);
+  const input = document.getElementById(inputId);
+
+  input.addEventListener('change', e => {
+    if (e.target.files[0]) loadFile(e.target.files[0], zone, slot);
+  });
+
+  zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    const f = e.dataTransfer?.files?.[0];
+    if (f && f.type.startsWith('image/')) loadFile(f, zone, slot);
+  });
+}
+
+function loadFile(file, zone, slot) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const url = ev.target.result;
+    if (slot === 'orig') { origFile = file; origDataUrl = url; }
+    else                 { filtFile = file; filtDataUrl = url; }
+
+    // Show preview
+    const inner = document.createElement('div');
+    inner.style.cssText = 'position:relative;width:100%';
+    inner.innerHTML = `
+      <img class="preview" src="${url}" alt="${slot}" />
+      <div class="dz-overlay">${file.name}</div>
+    `;
+    zone.innerHTML = '';
+    zone.appendChild(inner);
+    zone.classList.add('has-image');
+
+    document.getElementById('analyze-btn').disabled = !(origFile && filtFile);
+    hideError();
+  };
+  reader.readAsDataURL(file);
+}
+
+setupDrop('drop-orig', 'input-orig', 'orig');
+setupDrop('drop-filt', 'input-filt', 'filt');
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Analysis request
+// ═══════════════════════════════════════════════════════════════════════════
+async function runAnalysis() {
+  if (!origFile || !filtFile) return;
+
+  hideError();
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('loading').style.display  = 'block';
+  document.getElementById('analyze-btn').disabled   = true;
+
+  const form = new FormData();
+  form.append('original', origFile);
+  form.append('filtered', filtFile);
+
+  try {
+    const res  = await fetch(API_BASE_URL + '/analyze', { method: 'POST', body: form });
+    const json = await res.json();
+
+    if (!res.ok || json.error) {
+      showError(json.error || 'Unknown server error.');
+      return;
+    }
+    renderResults(json);
+  } catch (err) {
+    showError('Network error: ' + err.message);
+  } finally {
+    document.getElementById('loading').style.display  = 'none';
+    document.getElementById('analyze-btn').disabled   = false;
+  }
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-banner');
+  el.textContent = msg; el.style.display = 'block';
+}
+function hideError() {
+  document.getElementById('error-banner').style.display = 'none';
+}
+
+function resetUI() {
+  // Clear state
+  origFile = null; filtFile = null;
+  origDataUrl = null; filtDataUrl = null;
+
+  // Reset drop zones to their initial placeholder state
+  function resetZone(dropId, inputId, icon, label, hint) {
+    const zone = document.getElementById(dropId);
+    zone.classList.remove('has-image', 'drag-over');
+    zone.innerHTML = `
+      <input type="file" id="${inputId}" accept="image/*" />
+      <div class="dz-icon">${icon}</div>
+      <div class="dz-label">${label}</div>
+      <div class="dz-hint">${hint}</div>
+    `;
+    // Re-attach the file input listener
+    document.getElementById(inputId).addEventListener('change', e => {
+      if (e.target.files[0]) loadFile(e.target.files[0], zone, inputId === 'input-orig' ? 'orig' : 'filt');
+    });
+  }
+  resetZone('drop-orig', 'input-orig', '🎮', 'Original Render', 'The unmodified game frame<br>PNG · JPG · WebP · BMP');
+  resetZone('drop-filt', 'input-filt', '✨', 'AI-Filtered Frame', 'The AI-processed version<br>PNG · JPG · WebP · BMP');
+
+  document.getElementById('analyze-btn').disabled = true;
+  document.getElementById('results').style.display = 'none';
+  hideError();
+
+  // Scroll back to upload
+  document.getElementById('upload-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Results rendering
+// ═══════════════════════════════════════════════════════════════════════════
+function img64(artifacts, name) {
+  if (!artifacts[name]) return null;
+  return `data:image/png;base64,${artifacts[name]}`;
+}
+
+function renderResults({ report, artifacts }) {
+  // Verdict
+  const { verdict, flag_count } = report.overall;
+  const cls = verdict.toLowerCase();
+  const icons = { excellent: '🏆', good: '✅', moderate: '⚠️', poor: '🔴' };
+  const desc  = {
+    excellent: 'All metrics passed — the filter is pixel-accurate and perceptually faithful.',
+    good:      'One minor deviation detected — almost indistinguishable from the original.',
+    moderate:  `${flag_count} metrics flagged — visible differences present in specific areas.`,
+    poor:      `${flag_count} metrics flagged — the AI filter has significantly altered the frame.`,
+  };
+  document.getElementById('verdict-banner').className = `verdict-banner ${cls}`;
+  document.getElementById('verdict-banner').innerHTML = `
+    <div class="verdict-icon">${icons[cls]}</div>
+    <div>
+      <div class="verdict-label ${cls}">${verdict.toUpperCase()}</div>
+      <div class="verdict-sub">${desc[cls]}</div>
+    </div>
+  `;
+
+  // Image comparison
+  document.getElementById('compare-grid').innerHTML = `
+    <div class="compare-card">
+      <img src="${origDataUrl}" alt="Original" />
+      <div class="compare-label">Original Render</div>
+    </div>
+    <div class="compare-card">
+      <img src="${filtDataUrl}" alt="Filtered" />
+      <div class="compare-label">AI-Filtered Frame</div>
+    </div>
+  `;
+
+  // Summary table
+  const summaryRows = METRIC_CONFIG.map(m => {
+    const d    = report[m.key];
+    const flag = d[m.flagKey];
+    return `<tr>
+      <td class="metric-name-cell">${m.icon} ${m.title}</td>
+      <td class="metric-values-cell">${m.summaryValues(d)}</td>
+      <td style="font-size:0.8rem;color:var(--txt3)">${m.summaryThreshold}</td>
+      <td><span class="badge ${flag ? 'fail' : 'pass'}">${flag ? 'Flagged' : 'Pass'}</span></td>
+    </tr>`;
+  });
+  document.getElementById('summary-body').innerHTML = summaryRows.join('');
+
+  // Metric cards
+  document.getElementById('metric-cards').innerHTML =
+    METRIC_CONFIG.map((m, i) => buildCard(m, report[m.key], artifacts, i)).join('');
+
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function buildCard(m, d, artifacts, i) {
+  const flag = d[m.flagKey];
+
+  // Values row
+  const valCells = m.values(d).map(v => `
+    <div class="metric-value-cell">
+      <div class="mvc-label">${v.label}</div>
+      <div class="mvc-value ${v.ok === undefined ? '' : v.ok ? 'ok' : 'warn'}">${v.value}</div>
+      ${v.threshold ? `<div class="mvc-threshold">threshold: ${v.threshold}</div>` : ''}
+    </div>`).join('');
+
+  // Artifact images
+  let artifactsHtml = '';
+  if (m.artifacts && m.artifacts.length) {
+    const frames = m.artifacts.map(a => {
+      const src = img64(artifacts, a.file);
+      if (!src) return '';
+      return `<div class="artifact-frame">
+        <div class="artifact-label">${a.label}</div>
+        <img src="${src}" alt="${a.label}" />
+      </div>`;
+    }).filter(Boolean).join('');
+
+    if (frames) {
+      const legend = m.key === 'edge' ? `
+        <div style="margin-top:12px">
+          <div class="artifact-label">Edge Diff Legend</div>
+          <div class="diff-legend">
+            <div class="diff-swatch"><div class="swatch" style="background:#dc3232"></div>Red — Edge lost (was in original, removed by filter)</div>
+            <div class="diff-swatch"><div class="swatch" style="background:#32dc32"></div>Green — Edge preserved (present in both)</div>
+            <div class="diff-swatch"><div class="swatch" style="background:#3264dc"></div>Blue — Hallucinated edge (added by filter, not in original)</div>
+          </div>
+        </div>` : '';
+      artifactsHtml = `<div class="artifacts-row">${frames}${legend}</div>`;
+    }
+  }
+
+  // Interpret text
+  const interp = m.interpret(d);
+  const interpCls = flag ? 'flagged' : '';
+
+  return `
+  <div class="metric-card ${flag ? 'flagged' : ''}" id="card-${m.key}">
+    <div class="metric-header" onclick="toggleCard('${m.key}')">
+      <div class="metric-icon">${m.icon}</div>
+      <div class="metric-title-group">
+        <div class="metric-num">Metric ${i + 1}</div>
+        <div class="metric-title">${m.title}</div>
+      </div>
+      <span class="badge ${flag ? 'fail' : 'pass'}" style="margin-right:10px">${flag ? 'Flagged' : 'Pass'}</span>
+      <div class="metric-toggle">▼</div>
+    </div>
+    <div class="metric-body">
+      <div class="metric-values">${valCells}</div>
+      ${artifactsHtml}
+      <div class="explanations">
+        <div class="explain-block">
+          <div class="explain-title">What is this?</div>
+          <div class="explain-text">${m.what}</div>
+        </div>
+        <div class="explain-block">
+          <div class="explain-title">How it works</div>
+          <div class="explain-text">${m.how}</div>
+        </div>
+        <div class="explain-block">
+          <div class="explain-title">Interpreting your score</div>
+          <div class="interpret-box ${interpCls}">${interp}</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function toggleCard(key) {
+  const card = document.getElementById('card-' + key);
+  card.classList.toggle('open');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Metric config — all explanatory text and rendering logic lives here
+// ═══════════════════════════════════════════════════════════════════════════
+const METRIC_CONFIG = [
+
+  // ── 1. COLOR ────────────────────────────────────────────────────────────
+  {
+    key: 'color', title: 'Color Fidelity', icon: '🎨',
+    flagKey: 'flag_color_drift',
+    summaryValues: d => `ΔHue ${d.delta_H_deg}° · ΔSat ${d.delta_S_pct.toFixed(1)}%`,
+    summaryThreshold: 'ΔH ≤ 20°, ΔS ≤ 15%',
+    artifacts: [],
+    values: d => [
+      { label: 'Dominant Hue Shift', value: d.delta_H_deg + '°',           threshold: '≤ 20°',  ok: d.delta_H_deg <= 20 },
+      { label: 'Saturation Shift',   value: d.delta_S_pct.toFixed(1) + '%', threshold: '≤ 15%',  ok: d.delta_S_pct <= 15 },
+      { label: 'Hue Histogram ∩',    value: d.hist_intersection_H.toFixed(3), ok: d.hist_intersection_H > 0.6 },
+      { label: 'Sat Histogram ∩',    value: d.hist_intersection_S.toFixed(3), ok: d.hist_intersection_S > 0.6 },
+    ],
+    what: `
+      Color is the most immediately striking quality of any image. We don't analyze raw RGB values
+      because they're brightness-dependent, a dark red and a bright red share no channels even though
+      they're the same color. Instead we convert both images to
+      <strong>HSV (Hue · Saturation · Value)</strong> space, which splits color into three independent
+      properties: <strong>Hue</strong> — which color on the rainbow (0–360°);
+      <strong>Saturation</strong> — the purity or intensity of that color (0% = neutral grey, 100% = fully vivid);
+      <strong>Value</strong> — how bright or dark the pixel is. This decomposition means a cold-teal AI filter
+      applied to a warm-orange scene shows up as a massive Hue shift even if the overall brightness is unchanged.`,
+    how: `
+      For each channel we build a <em>histogram</em> — a frequency count of all pixel values in the image.
+      The dominant hue is the <strong>histogram peak</strong>: the single most prevalent color tone across the whole frame.
+      We compare the dominant hue of original vs filtered and report <strong>ΔH</strong>, the angular difference on
+      the color wheel (multiplied by 2 since OpenCV stores hue as 0–180 rather than 0–360).
+      For saturation we simply compare the <em>mean saturation</em> of both images and report the percentage-point
+      difference as <strong>ΔS</strong>. The <em>histogram intersection</em> score measures how much the full distributions
+      overlap: <code>Σ min(hist_A[i], hist_B[i])</code> — a score of 1.0 means perfect overlap, 0.0 means no shared values at all.`,
+    interpret: d => {
+      const hFlag = d.delta_H_deg > 20;
+      const sFlag = d.delta_S_pct > 15;
+      const hDesc = d.delta_H_deg < 5 ? 'negligible — essentially the same color temperature' :
+                    d.delta_H_deg < 20 ? 'small but within the tolerance band' :
+                    d.delta_H_deg < 60 ? 'noticeable — the filter has shifted the color palette' :
+                    d.delta_H_deg < 120 ? 'large — a fundamentally different dominant tone' :
+                    'enormous — this is a near-complete palette replacement (120° is the distance from yellow to cyan)';
+      const sDesc = d.delta_S_pct < 5 ? 'barely perceptible — colorfulness preserved' :
+                    d.delta_S_pct < 15 ? 'moderate — within tolerance' :
+                    d.delta_S_pct < 30 ? 'significant — the filter has noticeably altered vibrancy' :
+                    'heavy — colors have been dramatically desaturated or over-saturated';
+      return `Dominant hue shifted by <strong>${d.delta_H_deg}°</strong> (${hDesc}).
+              Saturation shifted by <strong>${d.delta_S_pct.toFixed(1)}%</strong> (${sDesc}).
+              Hue histogram overlap is <strong>${d.hist_intersection_H.toFixed(3)}</strong> — 
+              ${d.hist_intersection_H > 0.75 ? 'the overall palette distribution is broadly similar despite the dominant-hue shift' :
+                d.hist_intersection_H > 0.5 ? 'moderate palette divergence; several tones have been reassigned' :
+                'low overlap — the filter has broadly replaced color across the image'}.`;
+    }
+  },
+
+  // ── 2. EDGE ─────────────────────────────────────────────────────────────
+  {
+    key: 'edge', title: 'Edge Fidelity', icon: '🔬',
+    flagKey: 'flag_edge_loss',
+    summaryValues: d => `Pearson r = ${d.pearson_correlation}`,
+    summaryThreshold: 'r ≥ 0.85',
+    artifacts: [
+      { file: 'edges_original.png', label: 'Sobel — Original' },
+      { file: 'edges_filtered.png', label: 'Sobel — Filtered' },
+      { file: 'edges_diff.png',     label: 'Edge Diff Map' },
+    ],
+    values: d => [
+      { label: 'Pearson r', value: d.pearson_correlation.toFixed(4), threshold: '≥ 0.85', ok: d.pearson_correlation >= 0.85 },
+      { label: 'Gradient MAE', value: d.gradient_mae.toFixed(4), ok: d.gradient_mae < 0.05 },
+      { label: 'Method', value: 'Sobel 3×3' },
+    ],
+    what: `
+      Edges are the boundaries where objects begin and end — the outlines of faces, the weave of fabric,
+      the trace of architectural detail. <strong>Edge fidelity</strong> tells us whether the AI filter
+      preserves the crisp, fine-grained detail structure of the original render or whether it blurs, haloes,
+      sharpens, or outright invents edges. This is especially telling for AI upscalers, diffusion-based filters,
+      and style-transfer networks, all of which can "soften" or hallucinate structure without the human eye
+      immediately noticing on a first glance.`,
+    how: `
+      We apply the <em>Sobel operator</em> — a pair of 3×3 convolution kernels that detect how fast brightness
+      changes in the horizontal (<code>∂I/∂x</code>) and vertical (<code>∂I/∂y</code>) directions respectively.
+      The gradient magnitude <code>√(Gx² + Gy²)</code> produces a continuous map where bright pixels indicate
+      strong edges and dark pixels indicate smooth areas. Both maps are normalized to [0, 1].
+      <br><br>
+      We chose Sobel over the classic <em>Canny</em> detector deliberately: Canny binarizes each pixel to
+      "edge or not-edge" using two thresholds. An AI filter that <em>softens</em> an edge rather than removing
+      it gets a Canny score of 0 for that pixel, even though the edge is still there. Sobel gives it a score of
+      ~0.7 — correctly capturing the partial preservation. The <strong>Pearson correlation</strong>
+      (<code>r</code>) between the two gradient maps then measures linear agreement from −1 to 1.
+      <br><br>
+      The <strong>Edge Diff map</strong> uses Otsu thresholding to binarize both gradient maps, then paints
+      pixels red where the original had an edge but the filter doesn't (lost edges), green where both agree
+      (preserved), and blue where the filter added an edge the original didn't have (hallucinated edges).`,
+    interpret: d => {
+      const r = d.pearson_correlation;
+      const level = r >= 0.92 ? 'Excellent — edges nearly identical to the original' :
+                    r >= 0.85 ? 'Good — minor softening or sharpening, well within tolerance' :
+                    r >= 0.70 ? 'Moderate — visible blurring or edge redistribution (common in DLSS/FSR-style filters)' :
+                    r >= 0.50 ? 'Poor — significant edge rework; fine detail has been substantially altered' :
+                    'Very poor — the filter has nearly replaced the edge structure; major hallucination likely';
+      return `Edge correlation is <strong>r = ${r.toFixed(4)}</strong> (threshold ≥ 0.85). ${level}.
+              Gradient MAE of <strong>${d.gradient_mae.toFixed(4)}</strong> confirms ${d.gradient_mae < 0.03 ?
+              'the per-pixel gradient difference is very small — the filter is making subtle, fine-grained changes' :
+              d.gradient_mae < 0.08 ? 'a moderate per-pixel gradient shift — noticeably different under close inspection' :
+              'large per-pixel differences — the filter has significantly reworked edge intensities across the image'}.
+              Check the Edge Diff map above: red regions are edge detail the filter <em>consumed</em>, blue regions are structure it <em>invented</em>.`;
+    }
+  },
+
+  // ── 3. LUMINANCE ────────────────────────────────────────────────────────
+  {
+    key: 'luminance', title: 'Luminance & Structure (SSIM + PSNR)', icon: '💡',
+    flagKey: 'flag_detail_loss',
+    summaryValues: d => `SSIM ${d.ssim} · PSNR ${d.psnr_db} dB`,
+    summaryThreshold: 'SSIM ≥ 0.85, PSNR ≥ 28 dB',
+    artifacts: [],
+    values: d => [
+      { label: 'SSIM', value: d.ssim.toFixed(4), threshold: '≥ 0.85', ok: d.ssim >= 0.85 },
+      { label: 'PSNR', value: d.psnr_db + ' dB', threshold: '≥ 28 dB', ok: d.psnr_db >= 28 },
+    ],
+    what: `
+      <strong>SSIM</strong> (Structural Similarity Index) and <strong>PSNR</strong> (Peak Signal-to-Noise Ratio)
+      are the two industry-standard perceptual quality metrics used everywhere from JPEG compression evaluation
+      to streaming quality certification (Netflix, YouTube) and display calibration. Together they capture
+      different failure modes that neither can catch alone: SSIM is sensitive to structural changes and
+      blurring, while PSNR is sensitive to brightness errors and global noise.`,
+    how: `
+      <strong>SSIM</strong> slides an 11×11 pixel window across the image. Within each window it computes
+      three sub-scores: (1) <em>luminance similarity</em> — ratio of mean brightnesses; (2) <em>contrast
+      similarity</em> — ratio of standard deviations; (3) <em>structure similarity</em> — normalized
+      cross-correlation of pixel patterns. The product of these three gives a local SSIM score (1.0 = identical,
+      0 = no similarity), and the final score is the mean across all windows. This mimics how the human visual
+      system processes images in local regions rather than globally.
+      <br><br>
+      <strong>PSNR</strong> is simpler: it computes the Mean Squared Error (MSE) between every greyscale
+      pixel pair, then: <code>PSNR = 10 · log₁₀(255² / MSE)</code>. The dB scale means each +6 dB halves
+      the pixel error. It's agnostic to perceived structure — a global brightness boost looks good to SSIM
+      but shows up as a PSNR penalty.`,
+    interpret: d => {
+      const s = d.ssim; const p = d.psnr_db;
+      const ssimDesc = s >= 0.97 ? 'near-identical perceptual quality — indistinguishable to most viewers' :
+                       s >= 0.92 ? 'excellent — very high structural fidelity' :
+                       s >= 0.85 ? 'good — broadcast-quality threshold; minor structural differences' :
+                       s >= 0.70 ? 'moderate — clearly visible structural changes in flat regions' :
+                       'poor — significant structural distortion present throughout the image';
+      const psnrDesc = p >= 40 ? 'excellent signal quality — extremely low pixel-level error' :
+                       p >= 35 ? 'very good — well above broadcast threshold' :
+                       p >= 28 ? 'acceptable — ITU-T P.910 quality boundary' :
+                       p >= 20 ? 'poor — visible noise and colour banding likely' :
+                       'very poor — heavy pixel-level distortion throughout';
+      return `SSIM = <strong>${s.toFixed(4)}</strong> — ${ssimDesc}.
+              PSNR = <strong>${p} dB</strong> — ${psnrDesc}.
+              ${s < 0.85 && p >= 28 ? '<br><br>Note: SSIM below threshold but PSNR above. This pattern means the filter is <em>restructuring</em> the image (blurring, sharpening, or adding texture) without drastically shifting brightness — typical of diffusion-based style transfer.' :
+                s >= 0.85 && p < 28 ? '<br><br>Note: SSIM passes but PSNR fails. This indicates a global brightness or tonal shift (e.g. exposure correction, tone-mapping) without significantly altering local structure.' :
+                s < 0.85 && p < 28 ? '<br><br>Both metrics fail. The filter has made substantive changes to both the image structure and the tonal balance.' : ''}`;
+    }
+  },
+
+  // ── 4. DEPTH ────────────────────────────────────────────────────────────
+  {
+    key: 'depth', title: 'Depth Structure', icon: '🏔️',
+    flagKey: 'flag_depth_altered',
+    summaryValues: d => `r = ${d.pearson_correlation} (${d.method})`,
+    summaryThreshold: 'r ≥ 0.90',
+    artifacts: [
+      { file: 'depth_original.png', label: 'Depth Map — Original' },
+      { file: 'depth_filtered.png', label: 'Depth Map — Filtered' },
+    ],
+    values: d => [
+      { label: 'Depth Correlation', value: d.pearson_correlation.toFixed(4), threshold: '≥ 0.90', ok: d.pearson_correlation >= 0.90 },
+      { label: 'Model', value: d.method.replace(/_/g, ' ') },
+    ],
+    what: `
+      Even a single photograph carries rich 3D depth cues — shadows, perspective foreshortening, relative size,
+      atmospheric haze, and defocus blur. <strong>Monocular depth estimation</strong> uses a neural network to
+      read these cues and produce a <em>relative depth map</em>: a greyscale image where brighter pixels
+      represent surfaces that appear further away.
+      <br><br>
+      We compare the depth maps of the original and filtered images to check whether the AI filter has
+      <em>respected the spatial hierarchy of the scene</em> — keeping near objects near and far objects far —
+      or whether it has confused the depth ordering by repainting surfaces without attention to their
+      implied 3D position.`,
+    how: `
+      We use a three-tier fallback chain: <em>Depth Anything V2 Small</em> (a Vision Transformer trained on
+      62 million diverse images) → <em>MiDaS Small</em> (Intel's earlier cross-domain monocular depth net) →
+      <em>Sobel pseudo-depth</em> (gradient magnitude as a proxy for depth discontinuities, used when no ML
+      model is available). Both images are processed by the same model so depth scale is comparable.
+      <br><br>
+      The depth maps are normalized to [0, 1] and their <strong>Pearson correlation</strong> is computed
+      across all pixel pairs. A high correlation means the filter preserved the same depth ordering (which
+      object is in front of which); a low correlation means the filter has merged or swapped depth layers.
+      <br><br>
+      In the depth map visualizations: <strong>bright = far</strong>, <strong>dark = near</strong>.`,
+    interpret: d => {
+      const r = d.pearson_correlation;
+      const modelNote = d.method === 'depth_anything_v2_small' ? 'Depth Anything V2 (Vision Transformer)' :
+                        d.method === 'midas_small' ? 'MiDaS Small' : 'Sobel pseudo-depth (ML model unavailable)';
+      const desc = r >= 0.95 ? 'outstanding — the filter has perfectly respected the scene\'s 3D depth hierarchy' :
+                   r >= 0.90 ? 'good — depth structure largely preserved with minor local variations' :
+                   r >= 0.75 ? 'moderate — the filter has reorganized depth in some regions (common with heavy style-transfer)' :
+                   r >= 0.55 ? 'poor — significant depth layer confusion; the filter has redrawn objects without spatial awareness' :
+                   'very poor — the inferred depth structure bears little resemblance to the original; large-scale scene reorganization detected';
+      return `Depth correlation is <strong>r = ${r.toFixed(4)}</strong> (threshold ≥ 0.90) using <em>${modelNote}</em>. ${desc}.
+              Compare the two depth maps above — regions where brightness changed significantly are areas where
+              the filter moved elements forward or backward in the implied 3D space.`;
+    }
+  },
+
+  // ── 5. NORMALS ──────────────────────────────────────────────────────────
+  {
+    key: 'normals', title: 'Surface Normals', icon: '🔷',
+    flagKey: 'flag_surface_modified',
+    summaryValues: d => `Mean angular dev. ${d.mean_angular_deviation_deg}°`,
+    summaryThreshold: '≤ 10°',
+    artifacts: [
+      { file: 'normals_original.png', label: 'Normals — Original' },
+      { file: 'normals_filtered.png', label: 'Normals — Filtered' },
+    ],
+    values: d => [
+      { label: 'Mean Angular Dev.', value: d.mean_angular_deviation_deg + '°', threshold: '≤ 10°', ok: d.mean_angular_deviation_deg <= 10 },
+    ],
+    what: `
+      A <strong>surface normal</strong> is a vector pointing directly away from a surface — perpendicular to it.
+      A horizontal floor has a normal pointing straight up. A vertical wall facing the camera has a normal
+      pointing toward the viewer. Normals are the backbone of real-time lighting: the angle between a normal
+      and the light direction is what the GPU uses to decide how bright each pixel should be (Lambertian
+      shading: <code>intensity = max(0, n · l)</code>).
+      <br><br>
+      When an AI filter modifies an image, it might inadvertently change the <em>implied</em> surface orientations —
+      making a surface appear more or less tilted in 3D than it was in the original. High normal angular
+      deviation means the filter has altered the lighting geometry, which is especially visible in specular
+      highlights and shadow edges.`,
+    how: `
+      Normals are estimated from the depth map using <em>finite differences</em>:
+      <code>∂z/∂x</code> and <code>∂z/∂y</code> give the slope of the depth surface in X and Y.
+      The unnormalized normal is <code>n = (−∂z/∂x, −∂z/∂y, 1)</code>, then unit-normalized.
+      In the normal-map visualization, the RGB channels encode <em>[right, up, toward camera]</em> components
+      offset by 0.5: pink/purple regions face the camera, teal regions face laterally.
+      <br><br>
+      The <strong>mean angular deviation</strong> is computed by taking the dot product of corresponding
+      unit normals (<code>n₁ · n₂</code>), clamping it to [−1, 1], and applying <code>arccos</code> to
+      convert to degrees: <code>θ = arccos(n₁ · n₂)</code>. The mean of all per-pixel angles is reported.`,
+    interpret: d => {
+      const deg = d.mean_angular_deviation_deg;
+      const desc = deg < 3 ? 'minimal — surface geometry is essentially unchanged; lighting would look identical' :
+                   deg < 7 ? 'minor — subtle geometry variations that would require close comparison to notice' :
+                   deg <= 10 ? 'near the threshold — a perceptible but moderate change in implied surface orientation' :
+                   deg < 20 ? 'flagged — visibly different surface geometry; specular highlights and shadows would diverge' :
+                   'heavily flagged — the filter has substantially changed how surfaces are oriented in the scene, likely affecting perceived lighting throughout';
+      return `Mean angular deviation = <strong>${deg}°</strong> (threshold ≤ 10°). ${desc}.
+              Since normals are derived from the depth map, this metric compounds any depth estimation
+              inaccuracies — but consistent <em>relative</em> differences between original and filtered
+              normal maps remain meaningful.`;
+    }
+  },
+
+  // ── 6. HEATMAP ──────────────────────────────────────────────────────────
+  {
+    key: 'heatmap', title: 'Difference Heatmap', icon: '🌡️',
+    flagKey: null,
+    summaryValues: d => `Mean diff ${d.mean_abs_diff.toFixed(2)} · Max ${d.max_abs_diff.toFixed(0)}`,
+    summaryThreshold: 'spatial context',
+    artifacts: [
+      { file: 'heatmap_diff.png', label: 'Pixel Difference Map (JET colormap)' },
+    ],
+    values: d => [
+      { label: 'Mean Abs Diff', value: d.mean_abs_diff.toFixed(2), ok: d.mean_abs_diff < 15 },
+      { label: 'Max Abs Diff',  value: d.max_abs_diff.toFixed(0) },
+      { label: 'Top 5% Threshold', value: d.top5pct_threshold.toFixed(1) },
+      { label: 'Hotspot Regions', value: d.hotspot_bboxes.length + ' found' },
+    ],
+    what: `
+      The difference heatmap is the most direct and transparent metric: a per-pixel absolute difference
+      between original and filtered channels. While correlation metrics like SSIM give you a single quality
+      number, the heatmap tells you <em>where</em> in the image the most change happened.
+      <br><br>
+      This is critical for understanding an AI filter's behavior: it might score acceptably on all aggregate
+      metrics but have one region — a character's face, a reflective surface, a light source — that it has
+      completely repainted. The heatmap makes this visible immediately.`,
+    how: `
+      For each pixel position <code>(x, y)</code> we compute:
+      <code>diff(x,y) = mean(|R₁ − R₂|, |G₁ − G₂|, |B₁ − B₂|)</code>.
+      This gives a single-channel "intensity of change" image. We normalize it to 0–255 and apply
+      the <strong>JET colormap</strong>: <em>blue</em> = smallest change, <em>cyan → green → yellow → red</em>
+      = increasing change. The most changed pixels (the top 5% most divergent) are identified via
+      percentile thresholding, then connected-component analysis finds their bounding boxes — these are
+      the <strong>hotspot regions</strong> where the filter made its most aggressive modifications.`,
+    interpret: d => {
+      const m = d.mean_abs_diff; const mx = d.max_abs_diff; const spots = d.hotspot_bboxes;
+      const mDesc = m < 5 ? 'very low — the images are pixel-close on average' :
+                    m < 15 ? 'moderate — typical of stylistic filters that adjust tone globally' :
+                    m < 30 ? 'high — significant pixel-level changes across the image' :
+                    'very high — the filter has made dramatic per-pixel changes throughout';
+      return `Mean pixel difference = <strong>${m.toFixed(2)} / 255</strong> (${mDesc}).
+              Maximum difference = <strong>${mx.toFixed(0)} / 255</strong>${mx > 200 ? ' — some pixels have been nearly completely repainted' : mx > 100 ? ' — heavy local modifications in peak regions' : ' — no catastrophic single-pixel replacements'}.
+              <strong>${spots.length} hotspot region${spots.length !== 1 ? 's' : ''}</strong> identified in the top 5% most-changed pixels.
+              ${spots.length > 0 ? 'The largest hotspot covers a ' + spots[0].w + '×' + spots[0].h + 'px area starting at (' + spots[0].x + ', ' + spots[0].y + ') — this is where the filter concentrated its most radical changes.' : ''}`;
+    }
+  },
+
+  // ── 7. OPTICAL FLOW ─────────────────────────────────────────────────────
+  {
+    key: 'optical_flow', title: 'Optical Flow (Spatial Warping)', icon: '🌊',
+    flagKey: 'flag_spatial_warping',
+    summaryValues: d => `Mean ${d.mean_displacement_px} px · Max ${d.max_displacement_px.toFixed(1)} px`,
+    summaryThreshold: 'mean ≤ 3 px',
+    artifacts: [
+      { file: 'flow_magnitude.png', label: 'Flow Magnitude (INFERNO colormap)' },
+    ],
+    values: d => [
+      { label: 'Mean Displacement', value: d.mean_displacement_px + ' px', threshold: '≤ 3 px', ok: d.mean_displacement_px <= 3 },
+      { label: 'Max Displacement',  value: d.max_displacement_px.toFixed(1) + ' px', ok: d.max_displacement_px < 30 },
+      { label: 'Dominant Direction', value: d.dominant_direction_deg + '°' },
+    ],
+    what: `
+      <strong>Optical flow</strong> was originally developed for video analysis to estimate how much each
+      pixel <em>moved</em> between consecutive frames. Here we repurpose it: instead of two time-adjacent
+      video frames, we compare the original render and the AI-filtered version. A well-behaved filter
+      should be <em>pixel-locked</em> — it changes how things <em>look</em> (color, sharpness, style),
+      not <em>where they are</em>.
+      <br><br>
+      High optical flow reveals that the AI filter is spatially warping the content — not just repainting pixels
+      in place, but actually displacing elements. This is the signature of diffusion-based generative filters
+      (the kind that run a full denoising or inpainting pass) as opposed to CNN-based color-grading or
+      sharpening filters.`,
+    how: `
+      We use <em>Farnebäck's algorithm</em> (OpenCV <code>calcOpticalFlowFarneback</code>): each image is
+      approximated by a local polynomial expansion, and the algorithm solves for the displacement field
+      <code>(dx, dy)</code> at every pixel that best explains the intensity change between images.
+      The magnitude <code>√(dx² + dy²)</code> gives the pixel displacement at each location.
+      <br><br>
+      The flow magnitude is visualized using the <strong>INFERNO colormap</strong>: black = no movement,
+      yellow/white = large displacement. We also compute the <em>dominant flow direction</em> from a
+      polar histogram of angle values — a single dominant direction suggests a global geometric transformation,
+      while uniformly distributed angles suggest localized, incoherent displacement (hallucination).`,
+    interpret: d => {
+      const m = d.mean_displacement_px; const mx = d.max_displacement_px;
+      const desc = m < 0.5 ? 'essentially pixel-locked — the filter made only in-place changes' :
+                   m < 1.5 ? 'very low warping — minor sub-pixel content shifting, consistent with soft transitions' :
+                   m <= 3 ? 'within tolerance — slight spatial blur or positional jitter from the filter' :
+                   m < 8 ? 'flagged — the filter is displacing content; it\'s not purely a color/style operation' :
+                   m < 20 ? 'heavily flagged — large-scale spatial warping; the filter is regenerating scene geometry' :
+                   'extreme warping — the filter has nearly freely repositioned scene content; this is generator-level output';
+      return `Mean displacement = <strong>${m} px</strong> (threshold ≤ 3 px). ${desc}.
+              Maximum displacement = <strong>${mx.toFixed(1)} px</strong>${mx > 50 ? ' — some regions have been displaced by more than 50 pixels, indicating near-free regeneration' : mx > 20 ? ' — significant local displacement in peak areas' : ''}.
+              Dominant flow direction = <strong>${d.dominant_direction_deg}°</strong>
+              (0° = rightward, 90° = upward). 
+              ${d.mean_displacement_px > 3 ? 'Check the flow magnitude map: bright regions show where the filter is actively repositioning content rather than repainting it.' : 'The flow magnitude map should be predominantly dark, confirming minimal spatial warping.'}`;
+    }
+  },
+
+];
+
+// Auto-open first card on load
+document.addEventListener('DOMContentLoaded', () => {
+  // Nothing to open yet — cards are rendered after analysis
+});
+</script>
+
+</body>
+</html>
