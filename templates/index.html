@@ -182,22 +182,55 @@
   .verdict-label.poor      { color: var(--fail); }
   .verdict-sub { color: var(--txt2); font-size: 0.9rem; margin-top: 4px; }
 
-  /* ── Image comparison ── */
-  .compare-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-    margin-bottom: 32px;
-  }
-  .compare-card {
-    border-radius: var(--radius); overflow: hidden;
+  /* ── Image comparison slider ── */
+  .compare-slider {
+    position: relative; overflow: hidden;
+    border-radius: var(--radius);
     border: 1px solid var(--border);
+    margin-bottom: 32px;
+    cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
   }
-  .compare-card img { width: 100%; height: 260px; object-fit: cover; display: block; }
-  .compare-label {
-    padding: 10px 14px;
-    font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.1em; color: var(--txt2);
-    background: var(--surface);
+  .cs-base-img {
+    width: 100%; height: 380px; object-fit: cover; display: block;
   }
+  .cs-after-clip {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .cs-after-clip .cs-base-img {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+  .cs-divider {
+    position: absolute; top: 0; bottom: 0;
+    width: 2px; background: rgba(255,255,255,0.9);
+    transform: translateX(-50%);
+    z-index: 10; pointer-events: none;
+  }
+  .cs-handle {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 42px; height: 42px;
+    background: #fff; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+    font-size: 16px; color: #333;
+    pointer-events: none;
+  }
+  .cs-label {
+    position: absolute; bottom: 12px;
+    background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(4px);
+    color: #fff; font-size: 0.72rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    padding: 5px 10px; border-radius: 6px;
+    pointer-events: none; z-index: 11;
+    transition: opacity 0.2s ease;
+  }
+  .cs-label-before { left: 14px; }
+  .cs-label-after  { right: 14px; }
 
   /* ── Summary table ── */
   .summary-table {
@@ -303,6 +336,57 @@
     width: 100%; border-radius: 8px;
     border: 1px solid var(--border); display: block;
   }
+
+  /* Artifact pair slider (reuses compare-slider mechanics) */
+  .artifact-slider-wrap {
+    flex: 1 1 100%;
+  }
+  .artifact-slider {
+    position: relative; overflow: hidden;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    cursor: crosshair;
+    user-select: none; -webkit-user-select: none;
+  }
+  .artifact-slider .cs-base-img {
+    width: 100%; display: block;
+  }
+  .artifact-slider .cs-after-clip {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .artifact-slider .cs-after-clip .cs-base-img {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+  .artifact-slider .cs-divider {
+    position: absolute; top: 0; bottom: 0;
+    width: 2px; background: rgba(255,255,255,0.9);
+    transform: translateX(-50%);
+    z-index: 10; pointer-events: none;
+  }
+  .artifact-slider .cs-handle {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 28px; height: 28px;
+    background: #fff; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    font-size: 11px; color: #333;
+    pointer-events: none;
+  }
+  .artifact-slider .cs-label {
+    position: absolute; bottom: 8px;
+    background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(4px);
+    color: #fff; font-size: 0.65rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    padding: 3px 8px; border-radius: 5px;
+    pointer-events: none; z-index: 11;
+    transition: opacity 0.2s ease;
+  }
+  .artifact-slider .cs-label-before { left: 10px; }
+  .artifact-slider .cs-label-after  { right: 10px; }
 
   /* Edge diff legend */
   .diff-legend {
@@ -440,8 +524,8 @@
     <!-- Verdict -->
     <div id="verdict-banner" class="verdict-banner"></div>
 
-    <!-- Image comparison -->
-    <div class="compare-grid" id="compare-grid"></div>
+    <!-- Image comparison slider -->
+    <div class="compare-slider" id="compare-slider"></div>
 
     <!-- Summary table -->
     <table class="summary-table" id="summary-table">
@@ -627,17 +711,19 @@ function renderResults({ report, artifacts }) {
     </div>
   `;
 
-  // Image comparison
-  document.getElementById('compare-grid').innerHTML = `
-    <div class="compare-card">
-      <img src="${origDataUrl}" alt="Original" />
-      <div class="compare-label">Original Render</div>
+  // Image comparison slider
+  document.getElementById('compare-slider').innerHTML = `
+    <img class="cs-base-img" id="cs-orig-img" src="${filtDataUrl}" alt="Filtered" />
+    <div class="cs-after-clip" id="cs-after-clip">
+      <img class="cs-base-img" src="${origDataUrl}" alt="Original" />
     </div>
-    <div class="compare-card">
-      <img src="${filtDataUrl}" alt="Filtered" />
-      <div class="compare-label">AI-Filtered Frame</div>
+    <div class="cs-divider" id="cs-divider">
+      <div class="cs-handle">&#8644;</div>
     </div>
+    <div class="cs-label cs-label-before">Original Render</div>
+    <div class="cs-label cs-label-after">AI-Filtered Frame</div>
   `;
+  initCompareSlider();
 
   // Summary table
   const summaryRows = METRIC_CONFIG.map(m => {
@@ -655,6 +741,9 @@ function renderResults({ report, artifacts }) {
   // Metric cards
   document.getElementById('metric-cards').innerHTML =
     METRIC_CONFIG.map((m, i) => buildCard(m, report[m.key], artifacts, i)).join('');
+
+  // Init all artifact pair sliders
+  document.querySelectorAll('.artifact-slider').forEach(el => initSlider(el));
 
   document.getElementById('results').style.display = 'block';
   document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -674,18 +763,48 @@ function buildCard(m, d, artifacts, i) {
   // Artifact images
   let artifactsHtml = '';
   if (m.artifacts && m.artifacts.length) {
-    const frames = m.artifacts.map(a => {
+    let innerHtml = '';
+    let startIdx = 0;
+
+    // Check if first two artifacts are a paired original/filtered slider
+    const a0 = m.artifacts[0], a1 = m.artifacts[1];
+    const src0 = a0 ? img64(artifacts, a0.file) : null;
+    const src1 = a1 ? img64(artifacts, a1.file) : null;
+    const isPair = src0 && src1 &&
+      /original/i.test(a0.label) && /filtered/i.test(a1.label);
+
+    if (isPair) {
+      const sliderId = 'aslider-' + m.key;
+      innerHtml += `
+        <div class="artifact-slider-wrap">
+          <div class="artifact-label" style="margin-bottom:6px">Hover to compare — ${a0.label.replace(/\s*[—-]\s*original/i, '')} · Original vs Filtered</div>
+          <div class="artifact-slider" id="${sliderId}">
+            <img class="cs-base-img" src="${src1}" alt="${a0.label}" />
+            <div class="cs-after-clip">
+              <img class="cs-base-img" src="${src0}" alt="${a1.label}" />
+            </div>
+            <div class="cs-divider"><div class="cs-handle">&#8644;</div></div>
+            <div class="cs-label cs-label-before">${(a0.label.split(/[—-]/).pop() || a0.label).trim()}</div>
+            <div class="cs-label cs-label-after">${(a1.label.split(/[—-]/).pop() || a1.label).trim()}</div>
+          </div>
+        </div>`;
+      startIdx = 2;
+    }
+
+    // Remaining standalone artifacts
+    for (let i = startIdx; i < m.artifacts.length; i++) {
+      const a = m.artifacts[i];
       const src = img64(artifacts, a.file);
-      if (!src) return '';
-      return `<div class="artifact-frame">
+      if (!src) continue;
+      innerHtml += `<div class="artifact-frame">
         <div class="artifact-label">${a.label}</div>
         <img src="${src}" alt="${a.label}" />
       </div>`;
-    }).filter(Boolean).join('');
+    }
 
-    if (frames) {
+    if (innerHtml) {
       const legend = m.key === 'edge' ? `
-        <div style="margin-top:12px">
+        <div style="flex:1 1 100%;margin-top:4px">
           <div class="artifact-label">Edge Diff Legend</div>
           <div class="diff-legend">
             <div class="diff-swatch"><div class="swatch" style="background:#dc3232"></div>Red — Edge lost (was in original, removed by filter)</div>
@@ -693,7 +812,7 @@ function buildCard(m, d, artifacts, i) {
             <div class="diff-swatch"><div class="swatch" style="background:#3264dc"></div>Blue — Hallucinated edge (added by filter, not in original)</div>
           </div>
         </div>` : '';
-      artifactsHtml = `<div class="artifacts-row">${frames}${legend}</div>`;
+      artifactsHtml = `<div class="artifacts-row">${innerHtml}${legend}</div>`;
     }
   }
 
@@ -731,6 +850,39 @@ function buildCard(m, d, artifacts, i) {
       </div>
     </div>
   </div>`;
+}
+
+// Generic slider initialiser — works for both the main compare slider and artifact sliders
+function initSlider(outer) {
+  const afterClip = outer.querySelector('.cs-after-clip');
+  const divider   = outer.querySelector('.cs-divider');
+  const lblBefore = outer.querySelector('.cs-label-before');
+  const lblAfter  = outer.querySelector('.cs-label-after');
+  const FADE_ZONE = 18;
+
+  function setPos(pct) {
+    pct = Math.max(0, Math.min(100, pct));
+    afterClip.style.clipPath = `inset(0 ${(100 - pct).toFixed(2)}% 0 0)`;
+    divider.style.left = pct.toFixed(2) + '%';
+    if (lblBefore) lblBefore.style.opacity = pct < FADE_ZONE ? Math.max(0, pct / FADE_ZONE).toFixed(2) : '1';
+    if (lblAfter)  lblAfter.style.opacity  = pct > (100 - FADE_ZONE) ? Math.max(0, (100 - pct) / FADE_ZONE).toFixed(2) : '1';
+  }
+  setPos(50);
+
+  function onMove(clientX) {
+    const rect = outer.getBoundingClientRect();
+    setPos(((clientX - rect.left) / rect.width) * 100);
+  }
+
+  outer.addEventListener('mousemove', e => onMove(e.clientX));
+  outer.addEventListener('touchmove', e => {
+    e.preventDefault();
+    onMove(e.touches[0].clientX);
+  }, { passive: false });
+}
+
+function initCompareSlider() {
+  initSlider(document.getElementById('compare-slider'));
 }
 
 function toggleCard(key) {
